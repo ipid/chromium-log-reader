@@ -1,5 +1,5 @@
 import { LogType, type ContainerLogContent } from '@/types/log'
-import type { ParsedSingleLogLine } from '../internalTypes'
+import type { InfoForEveryStackLastNum, ParsedSingleLogLine, StackLastNumToInfoMap } from '../internalTypes'
 
 export const TEST_LOGS_STACK_TRACE = `0   libbase.dylib                       0x0000000120ee78e8 base::debug::CollectStackTrace(base::span<void const*, 18446744073709551615ul, void const**>) + 84
 1   libbase.dylib                       0x0000000120e877c8 base::debug::StackTrace::StackTrace(unsigned long) + 156`
@@ -182,17 +182,17 @@ export const TEST_LOGS_PARSED_LINES: ParsedSingleLogLine[] = [
   },
 ]
 
-export const TEST_LOGS_MAP_STACK_LAST_NUM_TO_FUNCTION_NAME = new Map<number, string>([
-  [37, 'block_node.cc: BlockNode::Layout'],
-  [39, 'block_node.cc: BlockNode::Layout'],
-  [40, 'length_utils.h: ResolveMainInlineLength'],
-  [41, 'length_utils.cc: ResolveInlineLengthInternal'],
-  [52, 'block_node.cc: DetermineAlgorithmAndRun'],
-  [53, 'block_node.cc: BlockNode::Layout'],
-  [55, 'length_utils.cc: ResolveInlineLengthInternal'],
-  [56, 'length_utils.h: ResolveMinInlineLength'],
-  [57, 'length_utils.cc: ResolveInlineLengthInternal'],
-  [62, 'block_node.cc: DetermineAlgorithmAndRun'],
+export const TEST_LOGS_MAP_STACK_LAST_NUM_TO_INFO = new Map<number, InfoForEveryStackLastNum>([
+  [37, { funcName: 'block_node.cc: BlockNode::Layout', stackTrace: TEST_LOGS_STACK_TRACE }],
+  [39, { funcName: 'block_node.cc: BlockNode::Layout', stackTrace: TEST_LOGS_STACK_TRACE }],
+  [40, { funcName: 'length_utils.h: ResolveMainInlineLength', stackTrace: TEST_LOGS_STACK_TRACE }],
+  [41, { funcName: 'length_utils.cc: ResolveInlineLengthInternal', stackTrace: TEST_LOGS_STACK_TRACE }],
+  [52, { funcName: 'block_node.cc: DetermineAlgorithmAndRun', stackTrace: TEST_LOGS_STACK_TRACE }],
+  [53, { funcName: 'block_node.cc: BlockNode::Layout', stackTrace: TEST_LOGS_STACK_TRACE }],
+  [55, { funcName: 'length_utils.cc: ResolveInlineLengthInternal', stackTrace: TEST_LOGS_STACK_TRACE }],
+  [56, { funcName: 'length_utils.h: ResolveMinInlineLength', stackTrace: TEST_LOGS_STACK_TRACE }],
+  [57, { funcName: 'length_utils.cc: ResolveInlineLengthInternal', stackTrace: TEST_LOGS_STACK_TRACE }],
+  [62, { funcName: 'block_node.cc: DetermineAlgorithmAndRun', stackTrace: TEST_LOGS_STACK_TRACE }],
 ])
 
 export const TEST_LOGS_TREE: ContainerLogContent = {
@@ -209,7 +209,7 @@ export const TEST_LOGS_TREE: ContainerLogContent = {
           type: LogType.Simple,
           index: 9,
           text: '开始执行完整的布局计算。',
-          stackTrace: '',
+          stackTrace: TEST_LOGS_STACK_TRACE,
         },
 
         {
@@ -380,7 +380,7 @@ export const TEST_LOGS_TREE: ContainerLogContent = {
           type: LogType.Simple,
           index: 1127,
           text: '滚动条检查：\n  布局前：(上右下左) 0px, 0px, 0px, 0px\n  布局后：(上右下左) 0px, 0px, 0px, 0px',
-          stackTrace: '',
+          stackTrace: TEST_LOGS_STACK_TRACE,
         },
       ],
     },

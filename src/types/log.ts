@@ -37,3 +37,20 @@ export type ContainerLogContent = {
 }
 
 export type LogContent = SimpleLogContent | ContainerLogContent
+
+export enum HighlightItemType {
+  Text = 'Text',
+  Highlight = 'Highlight',
+}
+
+export interface HighlightItem {
+  type: HighlightItemType
+  content: string
+}
+
+export interface SearchResult {
+  log: SimpleLogContent
+  pathIncludeRoot: ContainerLogContent[]
+  matchScore: number
+  highlightItems: HighlightItem[]
+}

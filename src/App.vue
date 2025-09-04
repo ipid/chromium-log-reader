@@ -1,47 +1,80 @@
 <script lang="ts" setup>
-import { ref, computed } from 'vue'
-import { ElButton, ElDrawer, ElInput, ElMessage } from 'element-plus'
+import { ref, computed, nextTick, useTemplateRef } from 'vue'
+import { ElButton, ElDrawer, ElInput, ElMessage, ElPopover } from 'element-plus'
 import LogViewer from './components/LogViewer.vue'
+import LogSearch from './components/LogSearch/LogSearch.vue'
 import { parseLogs } from './utils/logParser'
-import type { LogContent, ContainerLogContent } from './types/log'
+import type { LogContent, ContainerLogContent, SearchResult } from './types/log'
 import { LogType } from './types/log'
-import { Plus, Edit } from '@element-plus/icons-vue'
+import { Plus, Edit, Search } from '@element-plus/icons-vue'
 
 const isDrawerVisible = ref(false)
 const rawLog = ref('')
-const rootLog = ref<ContainerLogContent>({
-  // 空容器占位
-  type: LogType.Container,
-  title: '',
-  uniqueId: '',
-  subLogs: [],
-})
+
+function makeRootLog(subLogs: LogContent[]): ContainerLogContent {
+  return {
+    type: LogType.Container,
+    title: '',
+    uniqueId: '',
+    subLogs,
+  }
+}
+const rootLog = ref<ContainerLogContent>(makeRootLog([]))
+
 const activePath = ref<ContainerLogContent[]>([])
+const logViewerRef = ref<InstanceType<typeof LogViewer>>()
+const refSearchPopover = useTemplateRef('refSearchPopover')
 
 const hasLog = computed(() => {
   return rootLog.value.subLogs.length > 0
 })
 
-function handleParseLog() {
-  const parsedLogResult = parseLogs(rawLog.value)
+const isSearchBtnVisible = computed(() => hasLog.value)
+
+// 返回：解析是否成功
+function doParseLog(logText: string): boolean {
+  const parsedLogResult = parseLogs(logText)
+
   if (parsedLogResult.subLogs.length === 0) {
     ElMessage.warning('解析失败，请检查日志内容')
-    return
+    return false
   }
 
   rootLog.value = parsedLogResult
   rawLog.value = ''
   activePath.value = []
   isDrawerVisible.value = false
+
+  return true
 }
 
-function handleItemClick(item: LogContent, columnIndex: number) {
-  if (item.type !== LogType.Container) {
-    return
+async function handleReadLogFromClipboard() {
+  try {
+    const clipboardText = await navigator.clipboard.readText()
+    const parseLogSucceed = doParseLog(clipboardText)
+    if (parseLogSucceed) {
+      ElMessage.success('已成功从剪贴板读取日志')
+    }
+  } catch (error) {
+    ElMessage.error('读取剪贴板失败，请手动粘贴内容')
+    console.error('读取剪贴板失败:', error)
   }
+}
 
+function handleParseLog() {
+  doParseLog(rawLog.value)
+}
+
+function handleItemClick(item: ContainerLogContent, columnIndex: number) {
   activePath.value.splice(columnIndex)
   activePath.value.push(item)
+  logViewerRef.value?.scrollToSpecificColumn(item)
+}
+
+async function handleSearchResultClick(result: SearchResult) {
+  activePath.value = result.pathIncludeRoot.slice(1)
+  logViewerRef.value?.scrollToSpecificLog(result.pathIncludeRoot.at(-1)!, result.log, { withHighlightAnimation: true })
+  refSearchPopover.value?.hide()
 }
 </script>
 
@@ -49,13 +82,27 @@ function handleItemClick(item: LogContent, columnIndex: number) {
   <div class="app__container">
     <header class="app__header">
       <h1 class="app__header-title">日志阅读器</h1>
-      <ElButton :icon="hasLog ? Edit : Plus" @click="isDrawerVisible = true">
-        {{ hasLog ? '重新输入日志' : '输入日志' }}
-      </ElButton>
+      <div class="app__header-buttons">
+        <ElPopover ref="refSearchPopover" v-if="isSearchBtnVisible" placement="bottom-end" :width="400" trigger="click">
+          <template #reference>
+            <ElButton :icon="Search" type="default"> 查找日志 </ElButton>
+          </template>
+          <LogSearch :root-log="rootLog" @search-result-click="handleSearchResultClick" />
+        </ElPopover>
+        <ElButton :icon="hasLog ? Edit : Plus" @click="isDrawerVisible = true">
+          {{ hasLog ? '重新输入日志' : '输入日志' }}
+        </ElButton>
+      </div>
     </header>
 
     <main class="app__main">
-      <LogViewer v-if="hasLog" :root-log="rootLog" :active-path="activePath" @item-click="handleItemClick" />
+      <LogViewer
+        v-if="hasLog"
+        ref="logViewerRef"
+        :root-log="rootLog"
+        :active-path="activePath"
+        @item-click="handleItemClick"
+      />
       <div v-else class="app__main-placeholder">
         <span>点击右上角按钮输入日志内容开始使用</span>
       </div>
@@ -64,6 +111,7 @@ function handleItemClick(item: LogContent, columnIndex: number) {
     <ElDrawer
       v-model="isDrawerVisible"
       header-class="app__drawer-header"
+      modal-class="app__drawer-modal"
       title="输入日志内容"
       direction="btt"
       size="60%"
@@ -76,6 +124,7 @@ function handleItemClick(item: LogContent, columnIndex: number) {
           placeholder="请在此处粘贴日志内容"
           class="app__drawer-textarea"
         />
+        <ElButton type="default" @click="handleReadLogFromClipboard">直接使用剪贴板内容</ElButton>
         <ElButton type="primary" @click="handleParseLog">开始解析</ElButton>
       </div>
     </ElDrawer>
@@ -105,6 +154,12 @@ function handleItemClick(item: LogContent, columnIndex: number) {
     font-size: 20px;
     font-weight: 600;
   }
+
+  .app__header-buttons {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+  }
 }
 
 .app__main {
@@ -122,21 +177,21 @@ function handleItemClick(item: LogContent, columnIndex: number) {
   }
 }
 
-:deep(.app__drawer-header) {
-  margin-bottom: 0 !important;
+:deep(.app__drawer-modal .el-splitter-panel) {
+  overflow: hidden !important;
 }
 
 .app__drawer-content {
   display: flex;
   flex-direction: column;
   height: 100%;
+  gap: 16px;
 
   .app__drawer-textarea {
     resize: none;
     flex: 1 0 0;
     min-height: 0;
 
-    margin-bottom: 16px;
     display: flex;
     flex-direction: column;
 

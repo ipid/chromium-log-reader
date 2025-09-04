@@ -26,3 +26,10 @@ export type ParsedSingleLogLine = {
   readonly message: string
   readonly stackTrace: string
 }
+
+export type InfoForEveryStackLastNum = {
+  readonly funcName: string
+  readonly stackTrace: string
+}
+
+export type StackLastNumToInfoMap = Map<number, InfoForEveryStackLastNum>

@@ -1,7 +1,7 @@
 <script lang="ts" setup>
 import LogColumn from './LogColumn.vue'
 import { LogType, type ContainerLogContent, type LogContent } from '../types/log'
-import { computed } from 'vue'
+import { computed, ref, watch, nextTick, useTemplateRef, type ComponentPublicInstance } from 'vue'
 
 /**
  * 日志查看器组件
@@ -18,8 +18,15 @@ const props = defineProps<{
  * 携带被点击的日志项及其所在列索引
  */
 const emit = defineEmits<{
-  (e: 'itemClick', item: LogContent, columnIndex: number): void
+  (e: 'itemClick', item: ContainerLogContent, columnIndex: number): void
 }>()
+
+const refContainer = useTemplateRef('refContainer')
+const refColumnInstances = ref<(InstanceType<typeof LogColumn> | null)[]>([])
+
+function updateColumnInstance(el: InstanceType<typeof LogColumn> | null, index: number) {
+  refColumnInstances.value[index] = el
+}
 
 const columns = computed(() => {
   return [props.rootLog, ...props.activePath]
@@ -29,16 +36,68 @@ const columns = computed(() => {
  * 处理日志项点击事件
  * 将点击信息和列索引传递给父组件进行处理
  */
-function handleItemClick(item: LogContent, columnIndex: number): void {
+function handleItemClick(item: ContainerLogContent, columnIndex: number): void {
   emit('itemClick', item, columnIndex)
 }
+
+async function scrollToSpecificColumnInternal(
+  columnContainer: ContainerLogContent,
+): Promise<InstanceType<typeof LogColumn> | null> {
+  // 等待 DOM 更新
+  await nextTick()
+  // 等待更新的 DOM 被渲染
+  await new Promise((resolve) => setTimeout(resolve, 0))
+
+  const columnIndex = columns.value.findIndex((column) => column === columnContainer)
+  if (columnIndex < 0) {
+    return null
+  }
+
+  const targetColumnInst = refColumnInstances.value?.at(columnIndex)
+  if (!targetColumnInst) {
+    return null
+  }
+
+  targetColumnInst.$el?.scrollIntoView({
+    behavior: 'smooth',
+    block: 'nearest',
+    inline: 'nearest',
+  })
+
+  return targetColumnInst
+}
+
+function scrollToSpecificColumn(columnContainer: ContainerLogContent): void {
+  // 不暴露 Promise 和内部的 LogColumn 实例
+  scrollToSpecificColumnInternal(columnContainer)
+}
+
+async function scrollToSpecificLog(
+  columnContainer: ContainerLogContent,
+  logObject: LogContent,
+  params: { withHighlightAnimation: boolean },
+) {
+  const targetColumnInst = await scrollToSpecificColumnInternal(columnContainer)
+  if (!targetColumnInst) {
+    return
+  }
+
+  // 在该列中，纵向滚动到指定日志项
+  targetColumnInst.scrollToLog(logObject, params.withHighlightAnimation)
+}
+
+defineExpose({
+  scrollToSpecificColumn,
+  scrollToSpecificLog,
+})
 </script>
 
 <template>
-  <div class="log-vw__container">
+  <div ref="refContainer" class="log-vw__container">
     <LogColumn
       v-for="(column, columnIndex) in columns"
       :key="`${column.uniqueId}-${columnIndex}`"
+      :ref="(el) => updateColumnInstance(el as InstanceType<typeof LogColumn> | null, columnIndex)"
       :items="column.subLogs"
       :title="column.title"
       :active-item="activePath[columnIndex] ?? null"
@@ -52,6 +111,7 @@ function handleItemClick(item: LogContent, columnIndex: number): void {
 @use '../styles/constants.scss' as constants;
 
 .log-vw__container {
+  contain: strict;
   width: 100%;
   min-width: 0;
   display: flex;

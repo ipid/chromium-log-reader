@@ -1,6 +1,6 @@
 import { LogType } from '../../types/log'
 import type { SimpleLogContent, ContainerLogContent } from '../../types/log'
-import type { ParsedSingleLogLine } from './internalTypes'
+import type { ParsedSingleLogLine, StackLastNumToInfoMap } from './internalTypes'
 
 const UNKNOWN_TITLE = '<未知>'
 
@@ -14,11 +14,11 @@ type MutableContainer = {
 
 function makeContainerLogFromMutableContainer(
   container: MutableContainer,
-  stackLastNumToFunctionMap: Map<number, string>,
+  stackLastNumToInfoMap: StackLastNumToInfoMap,
 ): ContainerLogContent {
   const subLogs = container.subLogs.map((log) => {
     if (log.type === LogType.Container) {
-      return makeContainerLogFromMutableContainer(log, stackLastNumToFunctionMap)
+      return makeContainerLogFromMutableContainer(log, stackLastNumToInfoMap)
     }
     return log
   })
@@ -26,7 +26,7 @@ function makeContainerLogFromMutableContainer(
   return {
     type: LogType.Container,
     uniqueId: `${container.stackNum}`,
-    title: stackLastNumToFunctionMap.get(container.stackNum) || UNKNOWN_TITLE,
+    title: stackLastNumToInfoMap.get(container.stackNum)?.funcName || UNKNOWN_TITLE,
     subLogs,
   }
 }
@@ -36,7 +36,7 @@ function makeContainerLogFromMutableContainer(
  */
 export function buildNestedStructure(
   parsedLines: ParsedSingleLogLine[],
-  stackLastNumToFunctionMap: Map<number, string>,
+  stackLastNumToInfoMap: StackLastNumToInfoMap,
 ): ContainerLogContent {
   // 虚拟根节点，便于处理多入口的日志结构
   const virtualRoot: MutableContainer = {
@@ -46,7 +46,7 @@ export function buildNestedStructure(
   }
 
   for (const line of parsedLines) {
-    const { index, stack, message, stackTrace } = line
+    const { index, stack, message } = line
     let parentContainer: MutableContainer = virtualRoot
 
     // 按照 stack 沿着上一条日志的树路径前进
@@ -69,11 +69,16 @@ export function buildNestedStructure(
       }
     }
 
+    const lastNum = stack.at(-1)
+    if (!lastNum) {
+      throw new Error('遇到了 stack 为空或为 0 的日志')
+    }
+
     parentContainer.subLogs.push({
       type: LogType.Simple,
       text: message,
       index,
-      stackTrace,
+      stackTrace: stackLastNumToInfoMap.get(lastNum)?.stackTrace || '',
     })
   }
 
@@ -89,5 +94,5 @@ export function buildNestedStructure(
 
   // 如果有多个顶层日志，则用一个根容器包裹
   // 这样可以兼容没有单一公共祖先的日志情况
-  return makeContainerLogFromMutableContainer(virtualRoot, stackLastNumToFunctionMap)
+  return makeContainerLogFromMutableContainer(virtualRoot, stackLastNumToInfoMap)
 }
